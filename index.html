@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>HD Story</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--bg:#000;--card:#111514;--line:#242b29;--text:#f2f5f4;--muted:#8b9692;--acc:linear-gradient(135deg,#f58529,#dd2a7b 55%,#8134af);--accs:#dd2a7b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+body.wa{--acc:linear-gradient(135deg,#25d366,#128c7e);--accs:#25d366}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:520px;margin:0 auto;padding:14px 14px calc(30px + env(safe-area-inset-bottom,0px))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+header img{width:44px;height:44px;border-radius:12px;border:1px solid var(--line)}
+header h1{font-size:1.2rem;margin:0}header p{margin:0;color:var(--muted);font-size:.82rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.step{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:10px}
+.step i{font-style:normal;width:24px;height:24px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-size:.8rem}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:#000;border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+.tabs button{border:0;border-radius:10px;padding:11px;background:transparent;color:var(--muted);font-weight:600;font-size:.95rem}
+.tabs button.on{background:var(--acc);color:#fff}
+.drop{display:grid;place-items:center;text-align:center;gap:4px;border:2px dashed #34403c;border-radius:16px;padding:30px 10px;color:var(--muted);cursor:pointer}
+.drop b{color:var(--text);font-size:1.05rem}.drop span{font-size:2rem}
+input[type=file]{display:none}
+.frame{width:min(56vw,240px);aspect-ratio:9/16;margin:14px auto 0;background:#000;border:3px solid #2a3330;border-radius:22px;overflow:hidden;position:relative}
+.frame video,.frame img{width:100%;height:100%;object-fit:contain;display:block}
+.meta{text-align:center;color:var(--muted);font-size:.82rem;margin-top:8px}
+.lab{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:12px 0 6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{flex:1;padding:10px 8px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:.88rem}
+.chips button.on{border-color:var(--accs);background:color-mix(in srgb,var(--accs) 18%,transparent);font-weight:600}
+.btn{width:100%;border:0;border-radius:14px;padding:15px;font-size:1rem;font-weight:700;color:#fff;background:var(--acc);margin-top:12px}
+.btn.alt{background:transparent;border:1px solid var(--line);color:var(--text)}
+.btn:disabled{opacity:.4}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.row{display:flex;gap:8px}.row .btn{margin-top:8px}
+.hide{display:none!important}
+.note{color:var(--muted);font-size:.82rem}
+#install{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#install button{border:0;border-radius:10px;padding:9px 14px;background:#fff;color:#000;font-weight:700}
+#install .x{background:transparent;color:var(--muted);padding:6px}
+details summary{font-weight:600;cursor:pointer}details li{margin:4px 0}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:20px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:9}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><img src="icons/icon-192.png" alt=""><div><h1>HD Story</h1><p>Post in full quality. No login needed.</p></div></header>
+
+<div class="card hide" id="install"><span class="note" style="color:var(--text)">Install HD Story on your home screen</span><span><button id="installBtn">Install</button><button class="x" id="installX" aria-label="Dismiss">✕</button></span></div>
+
+<div class="card">
+  <div class="tabs" id="target"><button class="on" data-v="ig">Instagram Story</button><button data-v="wa">WhatsApp Status</button></div>
+</div>
+
+<div class="card">
+  <div class="step"><i>1</i>Choose media</div>
+  <label class="drop" for="file" id="dropLbl"><span>🖼️</span><b>Tap to pick a photo or video</b>from your gallery</label>
+  <input id="file" type="file" accept="image/*,video/*">
+  <div id="prevWrap" class="hide"><div class="frame" id="frame"></div><div class="meta" id="info"></div></div>
+</div>
+
+<div class="card">
+  <div class="step"><i>2</i>Quality</div>
+  <div class="chips" id="mode"><button data-v="opt" class="on">Optimise HD 9:16</button><button data-v="orig">Keep original</button></div>
+  <div id="optBox">
+    <div class="lab">Framing</div>
+    <div class="chips" id="fit"><button data-v="blur" class="on">Blur bars</button><button data-v="black">Black bars</button><button data-v="fill">Fill crop</button></div>
+    <div id="vidBox"><div class="lab">Video bitrate</div>
+    <div class="chips" id="q"><button data-v="8000000">8 Mbps</button><button data-v="12000000" class="on">12 Mbps</button><button data-v="20000000">20 Mbps</button></div></div>
+  </div>
+  <button class="btn" id="go" disabled>Prepare</button>
+  <div class="bar hide" id="barW"><i id="bar"></i></div>
+  <div class="row"><button class="btn alt hide" id="cancel">Cancel</button></div>
+  <p class="note" id="status" style="margin:8px 0 0"></p>
+</div>
+
+<div class="card hide" id="result">
+  <div class="step"><i>3</i>Post or save</div>
+  <div class="frame" id="outFrame"></div>
+  <div class="meta" id="outInfo"></div>
+  <button class="btn" id="share">Share to <span id="shareName">Instagram</span></button>
+  <button class="btn alt" id="save">⬇ Save to gallery</button>
+  <p class="note" style="margin:8px 0 0">Save puts the file in your phone’s Downloads, and photos/videos then show up in Gallery or Google Photos. In the share sheet you can also pick “Save to device” or “Photos”.</p>
+</div>
+
+<div class="card"><details><summary>Tips for best quality</summary>
+<ul class="note"><li>Instagram and WhatsApp always re-compress; this app gives them a file already at the right size so little is lost.</li>
+<li>Instagram: turn on <b>Upload at highest quality</b> in Settings → Your app and media.</li>
+<li>Share sheet: pick <b>Stories</b> (Instagram) or <b>My status</b> (WhatsApp). If missing, save then post from gallery.</li>
+<li>Don’t send it to yourself in chat first, that compresses it again.</li>
+<li>Keep the screen on while a video is being optimised.</li></ul></details></div>
+<div id="toast"></div>
+
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),W=1080,H=1920;
+let file,kind,out,outName,mode='opt',fit='blur',bitrate=12000000,target='ig',cancelled=false,rec=null;
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)};
+const seg=(id,cb)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(b.dataset.v)});
+seg('target',v=>{target=v;document.body.classList.toggle('wa',v==='wa');$('shareName').textContent=v==='wa'?'WhatsApp Status':'Instagram Story'});
+seg('mode',v=>{mode=v;$('optBox').classList.toggle('hide',v==='orig')});
+seg('fit',v=>fit=v);seg('q',v=>bitrate=+v);
+$('shareName').textContent='Instagram Story';
+
+// PWA
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let dip;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('install').classList.remove('hide')});
+$('installBtn').onclick=async()=>{if(!dip)return;dip.prompt();await dip.userChoice;dip=null;$('install').classList.add('hide')};
+$('installX').onclick=()=>$('install').classList.add('hide');
+window.addEventListener('appinstalled',()=>$('install').classList.add('hide'));
+
+const mb=n=>(n/1048576).toFixed(1)+' MB';
+function media(src,isVid,ctrl){const el=document.createElement(isVid?'video':'img');el.src=src;if(isVid){el.controls=ctrl;el.muted=true;el.playsInline=true}return el}
+
+$('file').onchange=e=>{
+  file=e.target.files[0];if(!file)return;
+  kind=file.type.startsWith('video')?'video':'image';
+  $('vidBox').classList.toggle('hide',kind!=='video');
+  const f=$('frame');f.innerHTML='';const el=media(URL.createObjectURL(file),kind==='video',true);f.appendChild(el);
+  const set=(w,h,d)=>$('info').textContent=`${w}×${h}${d?' · '+Math.round(d)+'s':''} · ${mb(file.size)}`;
+  if(kind==='video')el.onloadedmetadata=()=>set(el.videoWidth,el.videoHeight,el.duration);else el.onload=()=>set(el.naturalWidth,el.naturalHeight);
+  $('prevWrap').classList.remove('hide');$('dropLbl').querySelector('b').textContent='Change file';
+  $('go').disabled=false;$('result').classList.add('hide');$('status').textContent='';
+};
+
+function draw(ctx,src,sw,sh,sm){
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  const cv=Math.max(W/sw,H/sh),ct=Math.min(W/sw,H/sh);
+  if(fit==='fill'){ctx.drawImage(src,(W-sw*cv)/2,(H-sh*cv)/2,sw*cv,sh*cv);return}
+  if(fit==='blur'){const s=Math.max(54/sw,96/sh);sm.getContext('2d').drawImage(src,(54-sw*s)/2,(96-sh*s)/2,sw*s,sh*s);ctx.imageSmoothingQuality='high';ctx.drawImage(sm,0,0,W,H);ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(0,0,W,H)}
+  ctx.drawImage(src,(W-sw*ct)/2,(H-sh*ct)/2,sw*ct,sh*ct);
+}
+const prog=p=>{$('barW').classList.remove('hide');$('bar').style.width=Math.round(p*100)+'%'};
+
+$('go').onclick=async()=>{
+  $('go').disabled=true;cancelled=false;$('status').textContent='Working…';
+  try{
+    const base=(file.name.replace(/\.[^.]+$/,'')||'story');
+    if(mode==='orig'){out=file;outName=file.name}
+    else if(kind==='image'){
+      const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
+      const c=document.createElement('canvas');c.width=W;c.height=H;
+      const sm=document.createElement('canvas');sm.width=54;sm.height=96;
+      draw(c.getContext('2d'),bmp,bmp.width,bmp.height,sm);
+      out=await new Promise(r=>c.toBlob(r,'image/jpeg',.97));outName=base+'_hd_story.jpg';
+    }else{
+      out=await vid();if(!out){$('status').textContent='Cancelled.';reset();return}
+      outName=base+'_hd_story.'+(out.type.includes('mp4')?'mp4':'webm');
+    }
+    result();
+  }catch(err){$('status').textContent='Error: '+(err.message||err)}
+  reset();
+};
+function reset(){$('go').disabled=false;$('cancel').classList.add('hide');$('barW').classList.add('hide')}
+$('cancel').onclick=()=>{cancelled=true;if(rec&&rec.state!=='inactive')rec.stop()};
+
+function vid(){return new Promise(async(res,rej)=>{
+  const v=document.createElement('video');v.src=URL.createObjectURL(file);v.playsInline=true;v.preload='auto';
+  await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('Cannot read this video'))}).catch(rej);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
+  const sm=document.createElement('canvas');sm.width=54;sm.height=96;
+  const st=c.captureStream(30);
+  try{const ac=new(window.AudioContext||window.webkitAudioContext)();await ac.resume();const d=ac.createMediaStreamDestination();ac.createMediaElementSource(v).connect(d);d.stream.getAudioTracks().forEach(t=>st.addTrack(t))}catch(e){}
+  const mime=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)return rej(new Error('Video encoding not supported in this browser'));
+  rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:bitrate,audioBitsPerSecond:192000});
+  const ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  rec.onstop=()=>{done=true;v.pause();res(cancelled?null:new Blob(ch,{type:mime.split(';')[0]}))};
+  const sw=v.videoWidth,sh=v.videoHeight;let done=false;
+  const tick=()=>{if(done)return;draw(ctx,v,sw,sh,sm);prog(v.currentTime/v.duration);requestAnimationFrame(tick)};
+  v.onended=()=>{prog(1);setTimeout(()=>rec.state!=='inactive'&&rec.stop(),250)};
+  $('cancel').classList.remove('hide');$('status').textContent='Encoding in real time. Keep this screen open…';
+  rec.start(500);await v.play();tick();
+})}
+
+function result(){
+  const url=URL.createObjectURL(out),f=$('outFrame');f.innerHTML='';
+  f.appendChild(media(url,out.type.startsWith('video'),true));
+  $('outInfo').textContent=`${outName} · ${mb(out.size)}${mode==='opt'?' · 1080×1920':''}`;
+  $('result').classList.remove('hide');$('status').textContent='Ready.';
+  $('save').onclick=()=>{const a=document.createElement('a');a.href=url;a.download=outName;document.body.appendChild(a);a.click();a.remove();toast('Saved to Downloads / Gallery')};
+  $('share').onclick=async()=>{
+    const fl=new File([out],outName,{type:out.type});
+    if(navigator.canShare&&navigator.canShare({files:[fl]})){try{await navigator.share({files:[fl]})}catch(e){}}
+    else toast('Sharing not supported here, use Save');
+  };
+  $('result').scrollIntoView({behavior:'smooth'});
+}
+})();
+</script>
+</body>
+</html>
