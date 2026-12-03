@@ -86,7 +86,8 @@ details summary{font-weight:600;cursor:pointer}details li{margin:4px 0}
   <div class="meta" id="outInfo"></div>
   <button class="btn" id="share">Share to <span id="shareName">Instagram</span></button>
   <button class="btn alt" id="save">⬇ Save to gallery</button>
-  <p class="note" style="margin:8px 0 0">Save puts the file in your phone’s Downloads, and photos/videos then show up in Gallery or Google Photos. In the share sheet you can also pick “Save to device” or “Photos”.</p>
+  <p class="note" style="margin:8px 0 0">Save puts the file in your phone’s Downloads, and photos/videos then show up in Gallery or Google Photos. </p>
+  <p class="note"><b>If Share doesn’t list Stories or Status:</b> tap Save, then open Instagram → + → Story, or WhatsApp → Updates → + (camera), and pick the saved file from your gallery.</p>
 </div>
 
 <div class="card"><details><summary>Tips for best quality</summary>
@@ -97,6 +98,7 @@ details summary{font-weight:600;cursor:pointer}details li{margin:4px 0}
 <li>Keep the screen on while a video is being optimised.</li></ul></details></div>
 <div id="toast"></div>
 
+<script src="mp4-muxer.js"></script>
 <script>
 (()=>{
 'use strict';
@@ -153,7 +155,7 @@ $('go').onclick=async()=>{
       out=await new Promise(r=>c.toBlob(r,'image/jpeg',.97));outName=base+'_hd_story.jpg';
     }else{
       out=await vid();if(!out){$('status').textContent='Cancelled.';reset();return}
-      outName=base+'_hd_story.'+(out.type.includes('mp4')?'mp4':'webm');
+      outName=base+'_hd_story.mp4';
     }
     result();
   }catch(err){$('status').textContent='Error: '+(err.message||err)}
@@ -162,24 +164,69 @@ $('go').onclick=async()=>{
 function reset(){$('go').disabled=false;$('cancel').classList.add('hide');$('barW').classList.add('hide')}
 $('cancel').onclick=()=>{cancelled=true;if(rec&&rec.state!=='inactive')rec.stop()};
 
-function vid(){return new Promise(async(res,rej)=>{
-  const v=document.createElement('video');v.src=URL.createObjectURL(file);v.playsInline=true;v.preload='auto';
-  await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('Cannot read this video'))}).catch(rej);
+async function vid(){
+  if(!('VideoEncoder' in window)||!('requestVideoFrameCallback' in HTMLVideoElement.prototype))throw new Error('This browser cannot encode video. Choose Keep original instead.');
+  const v=document.createElement('video');v.src=URL.createObjectURL(file);v.playsInline=true;v.muted=true;v.preload='auto';
+  await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('Cannot read this video'))});
+  const sw=v.videoWidth,sh=v.videoHeight;
+  // audio: decode whole track, re-encode as AAC
+  let audio=null;
+  try{
+    const ac=new(window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
+    audio=await ac.decodeAudioData(await file.arrayBuffer());ac.close();
+    const cfg={codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000};
+    if(!('AudioEncoder' in window)||!(await AudioEncoder.isConfigSupported(cfg)).supported)audio=null;
+  }catch(e){audio=null}
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},audio:audio?{codec:'aac',numberOfChannels:2,sampleRate:48000}:undefined,fastStart:'in-memory'});
+  let vcfg=null;
+  for(const codec of['avc1.640028','avc1.4d0028','avc1.420028']){
+    const c={codec,width:W,height:H,bitrate:bitrate,framerate:30,avc:{format:'avc'}};
+    try{if((await VideoEncoder.isConfigSupported(c)).supported){vcfg=c;break}}catch(e){}
+  }
+  if(!vcfg)throw new Error('H.264 encoding not supported on this device. Choose Keep original.');
+  let err=null;
+  const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});venc.configure(vcfg);
+  let aenc=null;
+  if(audio){
+    aenc=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});
+    aenc.configure({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000});
+    const L=audio.getChannelData(0),R=audio.numberOfChannels>1?audio.getChannelData(1):L,N=48000;
+    for(let i=0;i<L.length;i+=N){
+      const n=Math.min(N,L.length-i),buf=new Float32Array(n*2);buf.set(L.subarray(i,i+n),0);buf.set(R.subarray(i,i+n),n);
+      const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:buf});
+      aenc.encode(ad);ad.close();
+      if(aenc.encodeQueueSize>20)await new Promise(r=>setTimeout(r,10));
+    }
+    await aenc.flush();
+  }else $('status').textContent='This device cannot encode sound, so the video will be silent. Use Keep original to keep audio.';
   const c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
   const sm=document.createElement('canvas');sm.width=54;sm.height=96;
-  const st=c.captureStream(30);
-  try{const ac=new(window.AudioContext||window.webkitAudioContext)();await ac.resume();const d=ac.createMediaStreamDestination();ac.createMediaElementSource(v).connect(d);d.stream.getAudioTracks().forEach(t=>st.addTrack(t))}catch(e){}
-  const mime=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  if(!mime)return rej(new Error('Video encoding not supported in this browser'));
-  rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:bitrate,audioBitsPerSecond:192000});
-  const ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
-  rec.onstop=()=>{done=true;v.pause();res(cancelled?null:new Blob(ch,{type:mime.split(';')[0]}))};
-  const sw=v.videoWidth,sh=v.videoHeight;let done=false;
-  const tick=()=>{if(done)return;draw(ctx,v,sw,sh,sm);prog(v.currentTime/v.duration);requestAnimationFrame(tick)};
-  v.onended=()=>{prog(1);setTimeout(()=>rec.state!=='inactive'&&rec.stop(),250)};
-  $('cancel').classList.remove('hide');$('status').textContent='Encoding in real time. Keep this screen open…';
-  rec.start(500);await v.play();tick();
-})}
+  $('cancel').classList.remove('hide');
+  if(audio)$('status').textContent='Encoding HD video. Keep this screen open…';
+  await new Promise(async(res,rej)=>{
+    let last=-1,n=0,fin=false;
+    const finish=()=>{if(!fin){fin=true;res()}};
+    v.onended=finish;v.onerror=()=>rej(new Error('Playback failed'));
+    const cb=async(now,meta)=>{
+      if(fin)return;
+      if(cancelled||err){v.pause();return finish()}
+      if(meta.mediaTime-last>=1/31||last<0){
+        last=meta.mediaTime;draw(ctx,v,sw,sh,sm);
+        const f=new VideoFrame(c,{timestamp:Math.round(meta.mediaTime*1e6)});
+        venc.encode(f,{keyFrame:n%60===0});f.close();n++;
+        prog(Math.min(1,meta.mediaTime/v.duration));
+        if(venc.encodeQueueSize>8){v.pause();while(venc.encodeQueueSize>2)await new Promise(r=>setTimeout(r,15));v.play()}
+      }
+      v.requestVideoFrameCallback(cb);
+    };
+    v.requestVideoFrameCallback(cb);
+    try{await v.play()}catch(e){rej(e)}
+  });
+  if(cancelled)return null;
+  if(err)throw err;
+  await venc.flush();muxer.finalize();
+  return new Blob([muxer.target.buffer],{type:'video/mp4'});
+}
 
 function result(){
   const url=URL.createObjectURL(out),f=$('outFrame');f.innerHTML='';
@@ -189,8 +236,8 @@ function result(){
   $('save').onclick=()=>{const a=document.createElement('a');a.href=url;a.download=outName;document.body.appendChild(a);a.click();a.remove();toast('Saved to Downloads / Gallery')};
   $('share').onclick=async()=>{
     const fl=new File([out],outName,{type:out.type});
-    if(navigator.canShare&&navigator.canShare({files:[fl]})){try{await navigator.share({files:[fl]})}catch(e){}}
-    else toast('Sharing not supported here, use Save');
+    if(navigator.canShare&&navigator.canShare({files:[fl]})){try{await navigator.share({files:[fl]})}catch(e){if(e.name!=='AbortError')toast('Share failed. Tap Save, then post from gallery')}}
+    else toast('Sharing not supported here. Tap Save, then post from gallery');
   };
   $('result').scrollIntoView({behavior:'smooth'});
 }
